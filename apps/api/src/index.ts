@@ -2,7 +2,7 @@ import cors from "cors";
 import express from "express";
 
 const app = express();
-const port = Number(process.env.PORT) || 4000;
+const port = Number(process.env.PORT) || 8000;
 
 app.use(cors({ origin: true }));
 app.use(express.json());
