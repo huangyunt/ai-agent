@@ -1,0 +1,58 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    sans-serif;
+  background: #0f1419;
+  color: #e7e9ea;
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem;
+}
+
+h1 {
+  font-size: 1.75rem;
+  margin: 0 0 0.35rem;
+}
+
+.muted {
+  color: #8b98a5;
+  margin: 0 0 1.75rem;
+}
+
+.card {
+  background: #1a222c;
+  border: 1px solid #2f3b47;
+  border-radius: 12px;
+  padding: 1.25rem 1.35rem;
+}
+
+.card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.code {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  background: #0b0f13;
+  border-radius: 8px;
+  overflow: auto;
+  font-size: 0.9rem;
+}
+
+.err {
+  color: #f4212e;
+  margin: 0;
+}
