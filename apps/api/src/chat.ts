@@ -1,4 +1,4 @@
-import { HumanMessage, SystemMessage, tool } from "langchain";
+import { createAgent, HumanMessage, SystemMessage, tool } from "langchain";
 import { ChatOpenAI } from "@langchain/openai";
 import * as z from "zod";
 
@@ -10,13 +10,6 @@ const apiKey = process.env.DEEPSEEK_API_KEY;
 if (!apiKey) {
   throw new Error("Missing DEEPSEEK_API_KEY");
 }
-
-const model = new ChatOpenAI({
-  model: "deepseek-chat",
-  apiKey,
-  configuration: { baseURL: "https://api.deepseek.com/v1" },
-  streaming: true,
-});
 
 /** 示例工具，以后要接 Agent 时再用 */
 export const getWeatherTool = tool(
@@ -30,6 +23,42 @@ export const getWeatherTool = tool(
   }
 );
 
+// const agent = createAgent({
+//   model: "claude-sonnet-4-6",
+//   tools: [getWeatherTool],
+// });
+
+const model = new ChatOpenAI({
+  model: "deepseek-chat",
+  apiKey,
+  configuration: { baseURL: "https://api.deepseek.com/v1" },
+  streaming: true,
+});
+
+const modelWithTools = model.bindTools([getWeatherTool]);
+
+/** 非流式调用 */
 export async function invokeChat(message: string) {
-  return model.invoke([systemMessage, new HumanMessage(message)]);
+  return modelWithTools.invoke([systemMessage, new HumanMessage(message)]);
+}
+
+/** 流式调用 */
+export async function invokeChatStream(message: string) {
+  return modelWithTools.stream([systemMessage, new HumanMessage(message)]);
+}
+
+/** 将模型 chunk 转为纯文本（兼容 string / 多段 content） */
+export function getChunkText(chunk: { content: unknown }): string {
+  const c = chunk.content;
+  if (typeof c === "string") return c;
+  if (!Array.isArray(c)) return "";
+  return c
+    .map((part) => {
+      if (typeof part === "string") return part;
+      if (part && typeof part === "object" && "text" in part) {
+        return String((part as { text?: string }).text ?? "");
+      }
+      return "";
+    })
+    .join("");
 }

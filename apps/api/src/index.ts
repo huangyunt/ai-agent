@@ -2,7 +2,7 @@ import "dotenv/config";
 import cors from "cors";
 import express from "express";
 import * as z from "zod";
-import { invokeChat } from "./chat.js";
+import { getChunkText, invokeChatStream } from "./chat.js";
 
 const port = Number(process.env.PORT) || 8000;
 const app = express();
@@ -31,15 +31,25 @@ app.post("/api/chat", async (req, res) => {
       res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-    const reply = await invokeChat(parsed.data.message);
-    const content =
-      typeof reply.content === "string"
-        ? reply.content
-        : JSON.stringify(reply.content);
-    res.json({ content });
+
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.flushHeaders();
+
+    const stream = await invokeChatStream(parsed.data.message);
+    for await (const chunk of stream) {
+      const text = getChunkText(chunk);
+      if (text) res.write(text);
+    }
+    res.end();
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "internal_server_error" });
+    if (!res.headersSent) {
+      res.status(500).json({ error: "internal_server_error" });
+    } else {
+      res.end();
+    }
   }
 });
 
