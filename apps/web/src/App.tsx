@@ -89,7 +89,7 @@ function App() {
       <header className="App-header">
         <div className="chat-shell">
           <div>
-            <h1 className="chat-title">AI Agent</h1>
+            <h1 className="chat-title">智障机器人</h1>
             <p className="chat-subtitle">输入消息后按回车或点击发送</p>
           </div>
 
