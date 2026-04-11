@@ -6,8 +6,9 @@ const systemMessage = new SystemMessage(
   "You are a helpful assistant that can answer questions and help with tasks."
 );
 
+const isMockChat = process.env.MOCK_CHAT === "1";
 const apiKey = process.env.DEEPSEEK_API_KEY;
-if (!apiKey) {
+if (!isMockChat && !apiKey) {
   throw new Error("Missing DEEPSEEK_API_KEY");
 }
 
@@ -28,22 +29,41 @@ export const getWeatherTool = tool(
 //   tools: [getWeatherTool],
 // });
 
-const model = new ChatOpenAI({
-  model: "deepseek-chat",
-  apiKey,
-  configuration: { baseURL: "https://api.deepseek.com/v1" },
-  streaming: true,
-});
-
-const modelWithTools = model.bindTools([getWeatherTool]);
+const modelWithTools = !isMockChat
+  ? new ChatOpenAI({
+      model: "deepseek-chat",
+      apiKey,
+      configuration: { baseURL: "https://api.deepseek.com/v1" },
+      streaming: true,
+    }).bindTools([getWeatherTool])
+  : null;
 
 /** 非流式调用 */
 export async function invokeChat(message: string) {
+  if (isMockChat) {
+    return { content: `mock: ${message}` };
+  }
+  if (!modelWithTools) {
+    throw new Error("Chat model is not initialized");
+  }
   return modelWithTools.invoke([systemMessage, new HumanMessage(message)]);
 }
 
 /** 流式调用 */
 export async function invokeChatStream(message: string) {
+  if (isMockChat) {
+    async function* mockStream() {
+      const chunks = ["mock: ", "收到消息 - ", message];
+      for (const c of chunks) {
+        await new Promise((r) => setTimeout(r, 20));
+        yield { content: c };
+      }
+    }
+    return mockStream();
+  }
+  if (!modelWithTools) {
+    throw new Error("Chat model is not initialized");
+  }
   return modelWithTools.stream([systemMessage, new HumanMessage(message)]);
 }
 
