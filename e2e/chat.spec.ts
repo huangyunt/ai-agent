@@ -66,3 +66,12 @@ test("纯文本分块模式请求 /api/chat", async ({ page }) => {
     "plain-mock-hello"
   );
 });
+
+test("WebSocket 流式连接 /api/ws/chat", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("WebSocket（/api/ws/chat）").check();
+  await page.getByLabel("消息内容").fill("ws-e2e");
+  await page.getByRole("button", { name: "发送" }).click();
+  await expect(page.locator(".chat-output-text")).toContainText("ws-e2e");
+  await expect(page.getByRole("button", { name: "发送" })).toBeEnabled();
+});

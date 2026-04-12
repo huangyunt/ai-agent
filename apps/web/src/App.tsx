@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 import "./App.css";
 import { readPlainTextStream } from "./plainTextStreamClient";
 import { readSseDeltaStream } from "./sseClient";
+import { runWsChatStream } from "./wsChatClient";
 
-type StreamMode = "plain" | "sse";
+type StreamMode = "plain" | "sse" | "ws";
 
 function App() {
   const [message, setMessage] = useState("");
@@ -29,10 +30,15 @@ function App() {
 
     setStreaming(true);
 
-    const url =
-      streamMode === "sse" ? "/api/chat/sse" : "/api/chat";
-
     try {
+      if (streamMode === "ws") {
+        await runWsChatStream(text, signal, setResponse);
+        return;
+      }
+
+      const url =
+        streamMode === "sse" ? "/api/chat/sse" : "/api/chat";
+
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -139,6 +145,16 @@ function App() {
                   aria-label="纯文本分块（/api/chat）"
                 />
                 <span>纯文本分块（/api/chat）</span>
+              </label>
+              <label className="chat-stream-option">
+                <input
+                  type="radio"
+                  name="streamMode"
+                  checked={streamMode === "ws"}
+                  onChange={() => setStreamMode("ws")}
+                  aria-label="WebSocket（/api/ws/chat）"
+                />
+                <span>WebSocket（/api/ws/chat）</span>
               </label>
             </div>
           </fieldset>

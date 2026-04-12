@@ -1,10 +1,12 @@
 import "dotenv/config";
+import http from "node:http";
 import cors from "cors";
 import express from "express";
 import type { Response } from "express";
 import * as z from "zod";
 import { getChunkText, invokeChatStream } from "./chat.js";
 import { sseDataLine, sseDone, writeSseHeaders } from "./sse.js";
+import { attachChatWebSocket } from "./wsChat.js";
 
 const port = Number(process.env.PORT) || 8000;
 const app = express();
@@ -91,6 +93,8 @@ app.post("/api/chat/sse", async (req, res) => {
   }
 });
 
-app.listen(port, () => {
+const server = http.createServer(app);
+attachChatWebSocket(server);
+server.listen(port, () => {
   console.log(`API listening on http://localhost:${port}`);
 });

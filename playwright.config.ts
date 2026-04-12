@@ -13,12 +13,20 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
-  webServer: {
-    command: "PORT=3010 pnpm --filter web dev",
-    url: "http://127.0.0.1:3010",
-    reuseExistingServer: true,
-    timeout: 120000,
-  },
+  webServer: [
+    {
+      command: "MOCK_CHAT=1 pnpm --filter api dev",
+      url: "http://127.0.0.1:8000/api/health",
+      reuseExistingServer: true,
+      timeout: 120000,
+    },
+    {
+      command: "PORT=3010 pnpm --filter web dev",
+      url: "http://127.0.0.1:3010",
+      reuseExistingServer: true,
+      timeout: 120000,
+    },
+  ],
   projects: [
     {
       name: "chromium",
