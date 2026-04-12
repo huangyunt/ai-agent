@@ -1,11 +1,16 @@
 import { useRef, useState } from "react";
 import "./App.css";
+import { readPlainTextStream } from "./plainTextStreamClient";
+import { readSseDeltaStream } from "./sseClient";
+
+type StreamMode = "plain" | "sse";
 
 function App() {
   const [message, setMessage] = useState("");
   const [response, setResponse] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
+  const [streamMode, setStreamMode] = useState<StreamMode>("sse");
   const abortRef = useRef<AbortController | null>(null);
 
   const handleSend = async () => {
@@ -24,8 +29,11 @@ function App() {
 
     setStreaming(true);
 
+    const url =
+      streamMode === "sse" ? "/api/chat/sse" : "/api/chat";
+
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text }),
@@ -56,21 +64,33 @@ function App() {
       }
 
       const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let accumulated = "";
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (signal.aborted) {
-          await reader.cancel().catch(() => {});
+      if (streamMode === "sse") {
+        if (
+          !ct.includes("text/event-stream") &&
+          !ct.includes("event-stream")
+        ) {
+          setError("服务端未返回 SSE（text/event-stream）");
           return;
         }
-        accumulated += decoder.decode(value, { stream: true });
+        let accumulated = "";
+        await readSseDeltaStream(reader, signal, (delta) => {
+          accumulated += delta;
+          setResponse(accumulated);
+        });
         setResponse(accumulated);
+      } else {
+        if (!ct.includes("text/plain")) {
+          setError("服务端未返回纯文本流（text/plain）");
+          return;
+        }
+        const finalText = await readPlainTextStream(
+          reader,
+          signal,
+          setResponse
+        );
+        setResponse(finalText);
       }
-      accumulated += decoder.decode();
-      setResponse(accumulated);
     } catch (err: unknown) {
       const aborted =
         err instanceof DOMException && err.name === "AbortError";
@@ -92,6 +112,36 @@ function App() {
             <h1 className="chat-title">智障机器人</h1>
             <p className="chat-subtitle">输入消息后按回车或点击发送</p>
           </div>
+
+          <fieldset
+            className="chat-stream-mode"
+            disabled={streaming}
+            aria-label="流式传输方式"
+          >
+            <legend className="chat-stream-legend">流式传输</legend>
+            <div className="chat-stream-options">
+              <label className="chat-stream-option">
+                <input
+                  type="radio"
+                  name="streamMode"
+                  checked={streamMode === "sse"}
+                  onChange={() => setStreamMode("sse")}
+                  aria-label="SSE（/api/chat/sse）"
+                />
+                <span>SSE（/api/chat/sse）</span>
+              </label>
+              <label className="chat-stream-option">
+                <input
+                  type="radio"
+                  name="streamMode"
+                  checked={streamMode === "plain"}
+                  onChange={() => setStreamMode("plain")}
+                  aria-label="纯文本分块（/api/chat）"
+                />
+                <span>纯文本分块（/api/chat）</span>
+              </label>
+            </div>
+          </fieldset>
 
           <div className="chat-input-row">
             <input

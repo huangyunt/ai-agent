@@ -44,6 +44,45 @@
   font-weight: 400;
 }
 
+.chat-stream-mode {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  background: rgba(22, 27, 34, 0.5);
+}
+
+.chat-stream-mode:disabled {
+  opacity: 0.65;
+}
+
+.chat-stream-legend {
+  padding: 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #8b949e;
+}
+
+.chat-stream-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.35rem;
+}
+
+.chat-stream-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: #c9d1d9;
+  cursor: pointer;
+}
+
+.chat-stream-option input {
+  accent-color: #238636;
+}
+
 .chat-input-row {
   display: flex;
   gap: 0.625rem;
