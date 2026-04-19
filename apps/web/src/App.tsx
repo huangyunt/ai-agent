@@ -14,7 +14,7 @@ function App() {
   const [streamMode, setStreamMode] = useState<StreamMode>("sse");
   const abortRef = useRef<AbortController | null>(null);
 
-  const handleSend = async () => {
+  const sendViaPlainReadableStream = async () => {
     const text = message.trim();
     if (!text) {
       setError("请输入内容再发送");
@@ -31,15 +31,7 @@ function App() {
     setStreaming(true);
 
     try {
-      if (streamMode === "ws") {
-        await runWsChatStream(text, signal, setResponse);
-        return;
-      }
-
-      const url =
-        streamMode === "sse" ? "/api/chat/sse" : "/api/chat";
-
-      const res = await fetch(url, {
+      const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: text }),
@@ -69,34 +61,14 @@ function App() {
         return;
       }
 
-      const reader = res.body.getReader();
-
-      if (streamMode === "sse") {
-        if (
-          !ct.includes("text/event-stream") &&
-          !ct.includes("event-stream")
-        ) {
-          setError("服务端未返回 SSE（text/event-stream）");
-          return;
-        }
-        let accumulated = "";
-        await readSseDeltaStream(reader, signal, (delta) => {
-          accumulated += delta;
-          setResponse(accumulated);
-        });
-        setResponse(accumulated);
-      } else {
-        if (!ct.includes("text/plain")) {
-          setError("服务端未返回纯文本流（text/plain）");
-          return;
-        }
-        const finalText = await readPlainTextStream(
-          reader,
-          signal,
-          setResponse
-        );
-        setResponse(finalText);
+      if (!ct.includes("text/plain")) {
+        setError("服务端未返回纯文本流（text/plain）");
+        return;
       }
+
+      const reader = res.body.getReader();
+      const finalText = await readPlainTextStream(reader, signal, setResponse);
+      setResponse(finalText);
     } catch (err: unknown) {
       const aborted =
         err instanceof DOMException && err.name === "AbortError";
@@ -108,6 +80,124 @@ function App() {
     } finally {
       setStreaming(false);
     }
+  };
+
+  const sendViaSse = async () => {
+    const text = message.trim();
+    if (!text) {
+      setError("请输入内容再发送");
+      return;
+    }
+    if (streaming) return;
+
+    setError(null);
+    setResponse("");
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    const { signal } = abortRef.current;
+
+    setStreaming(true);
+
+    try {
+      const res = await fetch("/api/chat/sse", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+        signal,
+      });
+
+      const ct = res.headers.get("content-type") || "";
+
+      if (!res.ok) {
+        if (ct.includes("application/json")) {
+          const data = await res.json().catch(() => ({}));
+          const msg =
+            typeof data?.error === "object" &&
+            data.error?.fieldErrors?.message
+              ? String(data.error.fieldErrors.message[0])
+              : `请求失败 (${res.status})`;
+          setError(msg);
+        } else {
+          const t = await res.text();
+          setError(t.trim() || `请求失败 (${res.status})`);
+        }
+        return;
+      }
+
+      if (!res.body) {
+        setError("当前环境不支持流式读取");
+        return;
+      }
+
+      if (
+        !ct.includes("text/event-stream") &&
+        !ct.includes("event-stream")
+      ) {
+        setError("服务端未返回 SSE（text/event-stream）");
+        return;
+      }
+
+      const reader = res.body.getReader();
+      let accumulated = "";
+      await readSseDeltaStream(reader, signal, (delta) => {
+        accumulated += delta;
+        setResponse(accumulated);
+      });
+      setResponse(accumulated);
+    } catch (err: unknown) {
+      const aborted =
+        err instanceof DOMException && err.name === "AbortError";
+      const abortedLegacy =
+        err instanceof Error && err.name === "AbortError";
+      if (aborted || abortedLegacy) return;
+      console.error(err);
+      setError("网络异常，请稍后重试");
+    } finally {
+      setStreaming(false);
+    }
+  };
+
+  const sendViaWebSocket = async () => {
+    const text = message.trim();
+    if (!text) {
+      setError("请输入内容再发送");
+      return;
+    }
+    if (streaming) return;
+
+    setError(null);
+    setResponse("");
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    const { signal } = abortRef.current;
+
+    setStreaming(true);
+
+    try {
+      await runWsChatStream(text, signal, setResponse);
+    } catch (err: unknown) {
+      const aborted =
+        err instanceof DOMException && err.name === "AbortError";
+      const abortedLegacy =
+        err instanceof Error && err.name === "AbortError";
+      if (aborted || abortedLegacy) return;
+      console.error(err);
+      setError("网络异常，请稍后重试");
+    } finally {
+      setStreaming(false);
+    }
+  };
+
+  const handleSend = async () => {
+    if (streamMode === "ws") {
+      await sendViaWebSocket();
+      return;
+    }
+    if (streamMode === "sse") {
+      await sendViaSse();
+      return;
+    }
+    await sendViaPlainReadableStream();
   };
 
   return (

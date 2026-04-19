@@ -2,7 +2,6 @@ import "dotenv/config";
 import http from "node:http";
 import cors from "cors";
 import express from "express";
-import type { Response } from "express";
 import * as z from "zod";
 import { getChunkText, invokeChatStream } from "./chat.js";
 import { sseDataLine, sseDone, writeSseHeaders } from "./sse.js";
@@ -24,38 +23,11 @@ const chatBodySchema = z.preprocess(
   })
 );
 
-async function writeChatStream(
-  res: Response,
-  message: string,
-  format: "plain" | "sse"
-) {
-  const stream = await invokeChatStream(message);
-
-  if (format === "sse") {
-    writeSseHeaders(res);
-    for await (const chunk of stream) {
-      const text = getChunkText(chunk);
-      if (text) res.write(sseDataLine({ delta: text }));
-    }
-    res.write(sseDone());
-  } else {
-    res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.flushHeaders();
-    for await (const chunk of stream) {
-      const text = getChunkText(chunk);
-      if (text) res.write(text);
-    }
-  }
-  res.end();
-}
-
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "api" });
 });
 
-/** 原始 HTTP 分块：正文为连续 UTF-8 文本（非 SSE） */
+/** 原始 HTTP 分块：正文为连续 UTF-8 文本 */
 app.post("/api/chat", async (req, res) => {
   try {
     const parsed = chatBodySchema.safeParse(req.body);
@@ -63,7 +35,19 @@ app.post("/api/chat", async (req, res) => {
       res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-    await writeChatStream(res, parsed.data.message, "plain");
+
+    // 调用模型，返回流式响应数据
+    const stream = await invokeChatStream(parsed.data.message);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.flushHeaders();
+
+    for await (const chunk of stream) {
+      const text = getChunkText(chunk);
+      if (text) res.write(text);
+    }
+    res.end();
   } catch (err) {
     console.error(err);
     if (!res.headersSent) {
@@ -82,7 +66,17 @@ app.post("/api/chat/sse", async (req, res) => {
       res.status(400).json({ error: parsed.error.flatten() });
       return;
     }
-    await writeChatStream(res, parsed.data.message, "sse");
+
+    // 调用模型，返回流式响应数据
+    const stream = await invokeChatStream(parsed.data.message);
+    writeSseHeaders(res);
+
+    for await (const chunk of stream) {
+      const text = getChunkText(chunk);
+      if (text) res.write(sseDataLine({ delta: text }));
+    }
+    res.write(sseDone());
+    res.end();
   } catch (err) {
     console.error(err);
     if (!res.headersSent) {
